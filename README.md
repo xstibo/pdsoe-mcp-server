@@ -138,7 +138,7 @@ Backed by ABL-compiler-generated `.xref.xml` files. Run `build_symbol_index` fir
 | `get_markers` | Returns all errors and warnings for a project |
 | `get_markers_for_file` | Returns errors and warnings for a specific file |
 | `build_project` | Triggers a full or incremental build; returns resulting markers |
-| `build_file` | Recompiles a single file via the ABL builder (always, even if unchanged); returns only that file's markers |
+| `build_file` | Recompiles a single file via the ABL builder (always, even if unchanged); returns only that file's markers, flagging any older than the build as possibly stale |
 | `clean_project` | Cleans a project (removes build output) and triggers a full rebuild |
 | `rebuild_files_with_errors` | Recompiles every file in the project that has an error marker, via PDSOE's own "Recompile Files that Have Errors" command |
 | `get_console_output` | Returns the content of the last active Eclipse console |

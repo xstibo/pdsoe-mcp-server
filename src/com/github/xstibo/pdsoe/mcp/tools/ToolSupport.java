@@ -287,6 +287,14 @@ public final class ToolSupport {
     }
 
     public static String collectMarkers(IResource resource) {
+        return collectMarkers(resource, 0);
+    }
+
+    /**
+     * As {@link #collectMarkers(IResource)}, but flags every marker created before {@code builtAt}
+     * (epoch millis; 0 = no flagging): the build did not recreate it, so it may be out of date.
+     */
+    public static String collectMarkers(IResource resource, long builtAt) {
         try {
             IMarker[] markers = resource.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_INFINITE);
             if (markers.length == 0) return "No problems found.";
@@ -303,7 +311,17 @@ public final class ToolSupport {
                 if (msg.contains("(12918)")) superClassCompileError = true;
                 int line = (Integer) m.getAttribute(IMarker.LINE_NUMBER, 0);
                 String file = m.getResource().getProjectRelativePath().toString();
-                sb.append(label).append(" ").append(file).append(":").append(line).append(" ").append(msg).append("\n");
+                String staleNote = "";
+                if (builtAt > 0) {
+                    try {
+                        if (m.getCreationTime() < builtAt)
+                            staleNote = " [older than this build, may be stale; source: " + m.getType() + "]";
+                    } catch (CoreException e) {
+                        continue; // deleted while we were reading (a linter is refreshing the file)
+                    }
+                }
+                sb.append(label).append(" ").append(file).append(":").append(line).append(" ").append(msg)
+                  .append(staleNote).append("\n");
             }
             if (superClassCompileError) {
                 // The OpenEdge compiler validates an interface/implementation mismatch in a

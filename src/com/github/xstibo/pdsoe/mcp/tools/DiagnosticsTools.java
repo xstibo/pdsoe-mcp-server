@@ -11,6 +11,9 @@ import org.eclipse.core.resources.WorkspaceJob;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.resources.IMarker;
+import org.eclipse.core.runtime.jobs.IJobChangeEvent;
+import org.eclipse.core.runtime.jobs.JobChangeAdapter;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.commands.Command;
 import org.eclipse.core.commands.ParameterizedCommand;
@@ -30,6 +33,7 @@ import org.eclipse.ui.console.IConsoleManager;
 import org.eclipse.ui.console.MessageConsole;
 import org.eclipse.ui.handlers.IHandlerService;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -211,11 +215,14 @@ public class DiagnosticsTools implements ToolProvider {
             }
             IProject project = file.getProject();
 
-            return Mono.create(sink -> {
+            Mono<McpSchema.CallToolResult> build = Mono.create(sink -> {
+                long[] builtAt = new long[1];
+                Exception[] failure = new Exception[1];
                 WorkspaceJob job = new WorkspaceJob("MCP build_file") {
                     @Override
                     public IStatus runInWorkspace(IProgressMonitor monitor) {
                         try {
+                            builtAt[0] = System.currentTimeMillis();
                             // Force a real recompile. IFile.touch() alone only bumps Eclipse's
                             // modification stamp: the file lands in the build delta, but the ABL
                             // builder compares the source's on-disk mtime against its .r and skips
@@ -230,17 +237,66 @@ public class DiagnosticsTools implements ToolProvider {
                             }
                             file.touch(monitor);
                             project.build(IncrementalProjectBuilder.INCREMENTAL_BUILD, ABL_BUILDER_ID, null, monitor);
-                            sink.success(result("OK\n\n" + collectMarkers(file)));
                         } catch (CoreException | IOException e) {
-                            sink.success(error("Build error: " + describe(e)));
+                            failure[0] = e;
                         }
                         return Status.OK_STATUS;
                     }
                 };
                 job.setRule(ResourcesPlugin.getWorkspace().getRoot());
+                // Read the markers only once the job is done, not inside it: a WorkspaceJob batches
+                // resource-change events until it ends and holds the root rule, so a linter cannot
+                // refresh its markers before that (BUG-018).
+                job.addJobChangeListener(new JobChangeAdapter() {
+                    @Override
+                    public void done(IJobChangeEvent event) {
+                        if (failure[0] != null) {
+                            sink.success(error("Build error: " + describe(failure[0])));
+                        } else if (!event.getResult().isOK()) {
+                            sink.success(error("Build error: " + event.getResult().getMessage()));
+                        } else {
+                            // Waits, so keep it off the job worker thread.
+                            Schedulers.boundedElastic().schedule(
+                                () -> sink.success(result("OK\n\n" + settledMarkers(file, builtAt[0]))));
+                        }
+                    }
+                });
                 job.schedule();
             });
+            return build;
         });
+    }
+
+    /** Longest time build_file waits for linters to replace markers that predate the build. */
+    private static final long MARKER_SETTLE_MS = 2_000;
+
+    /**
+     * The file's markers after a build started at {@code builtAt}. While any marker predates the
+     * build, gives asynchronous linters up to {@link #MARKER_SETTLE_MS} to refresh it; those still
+     * left are flagged in the output. Returns at once when there are none.
+     */
+    private static String settledMarkers(IFile file, long builtAt) {
+        long deadline = System.currentTimeMillis() + MARKER_SETTLE_MS;
+        try {
+            while (hasMarkerOlderThan(file, builtAt) && System.currentTimeMillis() < deadline) {
+                Thread.sleep(100);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        String markers = collectMarkers(file, builtAt);
+        return markers.isBlank() ? "No problems found." : markers;
+    }
+
+    private static boolean hasMarkerOlderThan(IFile file, long time) {
+        try {
+            for (IMarker m : file.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO)) {
+                if (m.getCreationTime() < time) return true;
+            }
+            return false;
+        } catch (CoreException e) {
+            return file.exists(); // a marker vanished mid-read: look again
+        }
     }
 
     public AsyncToolSpecification cleanProjectTool() {

@@ -237,6 +237,12 @@ Durable findings (verified against PDSOE 12.8 on a large production ABL project)
   `touch()`, then the `INCREMENTAL_BUILD` - the same sequence (utime + refresh + incremental
   build) verified by hand in the field. Keep all three if reworking the build tools.
   `build_project` (incl. full) still skips up-to-date sources; only `clean_project` forces all.
+- **Read markers after a `WorkspaceJob` ends, not inside it.** The job batches resource-change
+  events and holds the root rule, so an asynchronous linter cannot refresh its markers until it is
+  done; `build_file` therefore returned outdated INFO markers (BUG-018). It now collects in the
+  job's `done` listener, waits up to 2s while markers predate the build, and flags any left as
+  `[older than this build, may be stale; source: <marker type>]`. Not yet verified live; the
+  linter behind those markers is unidentified, the `source` in the flag will tell.
 - **OpenEdge surfaces an interface/impl mismatch in a super class only when a subclass is
   compiled.** A base class with the mismatch (e.g. accessor visibility: interface `GET. SET.`
   vs class `PUBLIC GET. PUBLIC SET.`) fails with error 12918 ("Could not compile '<Base>',
