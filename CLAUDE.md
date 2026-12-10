@@ -241,8 +241,8 @@ Durable findings (verified against PDSOE 12.8 on a large production ABL project)
   events and holds the root rule, so an asynchronous linter cannot refresh its markers until it is
   done; `build_file` therefore returned outdated INFO markers (BUG-018). It now collects in the
   job's `done` listener, waits up to 2s while markers predate the build, and flags any left as
-  `[older than this build, may be stale; source: <marker type>]`. Not yet verified live; the
-  linter behind those markers is unidentified, the `source` in the flag will tell.
+  `[older than this build, may be stale; source: <marker type>]`. Verified live on PDSOE 12.8
+  (2026-12-10).
 - **OpenEdge surfaces an interface/impl mismatch in a super class only when a subclass is
   compiled.** A base class with the mismatch (e.g. accessor visibility: interface `GET. SET.`
   vs class `PUBLIC GET. PUBLIC SET.`) fails with error 12918 ("Could not compile '<Base>',
