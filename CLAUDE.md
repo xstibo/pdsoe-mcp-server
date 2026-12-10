@@ -435,11 +435,12 @@ JavaSE-17`). Uses text blocks, sealed switch expressions, records, and pattern m
   Note: `build_file` on a base class does not rebuild all subclasses - build each one.
   Same export-from-Eclipse + `gh release create` flow as v1.0.0
   (https://github.com/xstibo/pdsoe-mcp-server/releases/tag/v1.3.2).
-- [ ] Cut a `v1.3.3` GitHub Release (bugfix only, verified live on PDSOE 12.8): `build_file`
+- [x] Cut a `v1.3.3` GitHub Release (bugfix only, verified live on PDSOE 12.8): `build_file`
   returned outdated linter INFO markers because it read them inside its `WorkspaceJob`, before
   the batched resource-change events reached the linter. It now reads them after the job ends,
   waits up to 2s for markers that predate the build, and flags any left as possibly stale
-  (BUG-018). Same export-from-Eclipse + `gh release create` flow as v1.0.0.
+  (BUG-018). Same export-from-Eclipse + `gh release create` flow as v1.0.0
+  (https://github.com/xstibo/pdsoe-mcp-server/releases/tag/v1.3.3).
 - [ ] (maybe) Automated release on tag push - a `.github/workflows/release.yml` that fires on
   `v*` tags and cuts the GitHub Release. The blocker is there is **no headless build**: a PDE
   plugin needs a Tycho/Maven build to produce the JAR in CI, which means authoring a `pom.xml`
